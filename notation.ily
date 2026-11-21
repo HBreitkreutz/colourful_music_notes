@@ -51,6 +51,9 @@
   right-margin = 15\mm
   short-indent = 15\mm
   ragged-last-bottom = ##t
+  markup-system-spacing.padding = #3.5
+  system-system-spacing.basic-distance = #(if song-has-lyrics? 15 12)
+  system-system-spacing.padding = #(if song-has-lyrics? 3.5 1)
   bookTitleMarkup = \markup \override #'(baseline-skip . 3.5) \column {
     \fill-line { \fromproperty #'header:dedication }
     \fill-line { \huge \larger \larger \bold \fromproperty #'header:title }
@@ -67,6 +70,10 @@
 }
 
 \layout {
+  \context {
+    \Lyrics
+    \override VerticalAxisGroup.nonstaff-unrelatedstaff-spacing.padding = #3.3
+  }
   \context {
     \Voice
     \consists #middle-c-badge

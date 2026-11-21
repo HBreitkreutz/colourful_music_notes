@@ -43,6 +43,7 @@ class Tone:
     source: note.Note
     duration: float
     voice: str
+    lyrics: tuple[note.Lyric, ...] = ()
 
 
 def tones_in(measure):
@@ -55,7 +56,10 @@ def tones_in(measure):
             notes = event.notes if isinstance(event, chord.Chord) else [event]
             for item in notes:
                 if isinstance(item, note.Note):
-                    tones.append(Tone(event.getOffsetInHierarchy(measure), item, event.quarterLength, voice))
+                    tones.append(Tone(
+                        event.getOffsetInHierarchy(measure), item, event.quarterLength, voice,
+                        tuple(item.lyrics or event.lyrics),
+                    ))
     return tones
 
 
@@ -114,7 +118,7 @@ def insert_rest(measure, onset, length):
         measure.insert(onset, note.Rest(quarterLength=length))
 
 
-def insert_notes(measure, size, selected):
+def insert_notes(measure, size, selected, include_lyrics=False):
     """Fill gaps and trim overlapping attacks to keep the staff monophonic."""
     cursor = 0
     written = []
@@ -128,6 +132,8 @@ def insert_notes(measure, size, selected):
         if pitch.accidental is not None:
             pitch.accidental.displayStatus = None
         item = note.Note(pitch, quarterLength=end - tone.onset)
+        if include_lyrics:
+            item.lyrics = deepcopy(list(tone.lyrics))
         measure.insert(tone.onset, item)
         written.append((tone, item))
         cursor = end
@@ -184,7 +190,7 @@ def unfold_repeats(part):
     return expanded
 
 
-def simplify(original, level):
+def simplify(original, level, include_lyrics=False):
     right, left = piano_staves(original)
     with_bass = level is Level.BASS
     if not with_bass:
@@ -224,7 +230,7 @@ def simplify(original, level):
             upper.clef = clef.TrebleClef()
         written.extend(
             (source.offset + tone.onset, tone, item)
-            for tone, item in insert_notes(upper, size, selected)
+            for tone, item in insert_notes(upper, size, selected, include_lyrics)
         )
         melody.insert(source.offset, upper)
         melody_measures[source] = upper
@@ -337,7 +343,13 @@ def engrave_musicxml(source, work, pdf_file):
     )
     if score_start is None:
         raise ValueError("Die MusicXML-Datei enthält keine Partitur für den Export.")
-    lines[score_start:score_start] = [f"#(define key-colors '({colors}))\n", layout_text, "\n"]
+    has_lyrics = any(line.lstrip().startswith(("\\new Lyrics ", "\\context Lyrics ")) for line in lines[score_start:])
+    lines[score_start:score_start] = [
+        f"#(define key-colors '({colors}))\n",
+        f"#(define song-has-lyrics? #{'t' if has_lyrics else 'f'})\n",
+        layout_text,
+        "\n",
+    ]
     ly_file.write_text("".join(lines), encoding="utf-8")
     run_tool([lilypond, "--pdf", "-o", pdf_file.stem, ly_file], work, "PDF-Notensatz")
 
@@ -367,23 +379,64 @@ def song_title(score, source):
     return source.stem
 
 
-def export_pdf(source: Path, destination: Path, level: Level):
+def read_score(source):
+    reader = converter.Converter()
+    reader.parseFileNoPickle(source, format="musicxml")
+    return reader.stream
+
+
+def uppercase_score_lyrics(part):
+    for event in part.recurse().notes:
+        for lyric in event.lyrics:
+            for component in lyric.components or (lyric,):
+                if component.text:
+                    component.text = component.text.upper()
+
+
+def prepare_original_lyrics(source, work, include_lyrics, uppercase_lyrics):
+    if include_lyrics and not uppercase_lyrics:
+        return source
+    if source.suffix.lower() == ".mxl":
+        root = ElementTree.fromstring(converter.ArchiveManager(source).getData())
+    else:
+        root = ElementTree.parse(source).getroot()
+    for element in root.iter("note"):
+        for lyric in element.findall("lyric"):
+            if not include_lyrics:
+                element.remove(lyric)
+            else:
+                for syllable in lyric.findall("text"):
+                    if syllable.text:
+                        syllable.text = syllable.text.upper()
+
+    path = work / "original.musicxml"
+    ElementTree.ElementTree(root).write(path, encoding="utf-8", xml_declaration=True)
+    return path
+
+
+def export_pdf(
+    source: Path, destination: Path, level: Level, *, include_lyrics: bool | None = None, uppercase_lyrics: bool = False,
+):
     source, destination = source.resolve(), destination.resolve()
     if source.suffix.lower() not in {".musicxml", ".xml", ".mxl"}:
         raise ValueError("Bitte eine MusicXML-Datei (.musicxml, .xml oder .mxl) auswählen.")
     if not source.is_file():
         raise ValueError("Die ausgewählte MusicXML-Datei wurde nicht gefunden.")
+    if include_lyrics is None:
+        include_lyrics = level is Level.ORIGINAL or uppercase_lyrics
     with TemporaryDirectory(prefix="noten-", dir=destination.parent) as directory:
         work = Path(directory)
         pdf_file = work / "noten.pdf"
         if level is Level.ORIGINAL:
-            engrave_musicxml(source, work, pdf_file)
+            original_xml = prepare_original_lyrics(source, work, include_lyrics, uppercase_lyrics)
+            engrave_musicxml(original_xml, work, pdf_file)
         else:
-            reader = converter.Converter()
-            reader.parseFileNoPickle(source, format="musicxml")
-            simplified = simplify(reader.stream, level)
+            original = read_score(source)
+            simplified = simplify(original, level, include_lyrics=include_lyrics)
+            if include_lyrics and uppercase_lyrics:
+                uppercase_score_lyrics(simplified.parts[0])
             if level is Level.COLOR_BARS:
-                draw_color_bars(simplified.parts[0], pdf_file, song_title(reader.stream, source), KEY_COLORS)
+                draw_color_bars(simplified.parts[0], pdf_file, song_title(original, source), KEY_COLORS)
             else:
                 simplified_xml = simplified.write("musicxml", fp=work / "vereinfacht.musicxml")
                 if level is Level.BASS:

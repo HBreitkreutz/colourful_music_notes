@@ -1,29 +1,79 @@
 # Bunte Klaviernoten
 
-Die Windows-GUI öffnet MusicXML-Partituren und setzt sie in großer Notenschrift als farbiges A4-PDF. Über **Vorschau** öffnet sie das PDF im Standardprogramm. Über **PDF speichern** wählst du den Speicherort.
+Bunte Klaviernoten macht aus einer MusicXML-Datei ein farbiges A4-Blatt zum Klavierspielen. Die Noten sind groß gesetzt. Kinder können die Farbe einer Note auf der passenden Klaviertaste wiederfinden und so leichter mitspielen. Für den Einstieg gibt es auch Farbbalken ohne Notenlinien.
 
-## Starten
+## Unter Windows einrichten
 
-In PyCharm kannst du mit dem Projektinterpreter `main.py` ausführen. Mit der vorhandenen lokalen Umgebung geht es auch in PowerShell.
+1. Installiere **Python 3.11 oder neuer** mit **Tcl/Tk** für das Programmfenster. [Python für Windows herunterladen](https://www.python.org/downloads/windows/)
+2. Entpacke das Projekt, falls du es als ZIP heruntergeladen hast. Öffne im Explorer den Ordner, in dem `main.py` und `requirements.txt` liegen. Gib `powershell` in die Adressleiste ein und drücke Enter.
+3. Führe in PowerShell die folgenden Befehle nacheinander aus. Sie legen im Projekt eine Python-Umgebung namens `.venv` an und installieren die benötigten Pakete.
+
+   ```powershell
+   python -m venv .venv
+   .\.venv\Scripts\python.exe -m pip install -r requirements.txt
+   ```
+
+4. Für **Melodie**, **Melodie mit Bass** und **Original** brauchst du zusätzlich LilyPond. Lade das Windows-Paket für **LilyPond 2.26.0 (x86_64)** herunter und entpacke den vollständigen Ordner `lilypond-2.26.0` nach `.venv`. Danach sollte die Datei `.venv\lilypond-2.26.0\bin\lilypond.exe` existieren. Das zugehörige Programm `musicxml2ly` steckt bereits im Paket. Für **Farbbalken** reicht die Python-Einrichtung aus Schritt 3. [LilyPond herunterladen](https://lilypond.org/download.html#windows)
+
+### Programm starten
+
+Führe im Projektordner diesen Befehl aus. Bei späteren Starts genügt derselbe Befehl.
 
 ```powershell
 .\.venv\Scripts\python.exe main.py
 ```
 
-Für eine neue Umgebung brauchst du Python 3.11 oder neuer mit Tk. Installiere die Python-Abhängigkeiten und entpacke das [Windows-Paket von LilyPond 2.26](https://lilypond.org/download.html) in `.venv`. Die GUI findet dort `.venv\lilypond-2.26.0\bin\lilypond.exe`. Bei einer anderen Installation findet sie LilyPond über den `PATH` oder über die Umgebungsvariable `LILYPOND` mit dem vollständigen Pfad zur ausführbaren Datei. `musicxml2ly` ist im LilyPond-Paket enthalten.
+In PyCharm kannst du `main.py` mit `.venv\Scripts\python.exe` als Projektinterpreter starten.
 
-```powershell
-python -m venv .venv
-.\.venv\Scripts\python.exe -m pip install -r requirements.txt
-```
+## Ein Notenblatt erstellen
+
+MusicXML ist ein Dateiformat, mit dem Notensatzprogramme Partituren austauschen können.
+
+1. Exportiere ein Stück aus deinem Notensatzprogramm als **MusicXML**. Wähle beim Export, falls angeboten, das Format `score-partwise`. Die Datei kann auf `.musicxml`, `.xml` oder `.mxl` enden.
+2. Klicke auf **Datei öffnen …** und wähle die MusicXML-Datei aus.
+3. Wähle eine **Spielstufe**. Mit den beiden Einstellungen unter **Liedtext** kannst du den vorhandenen Text ausblenden oder in Großbuchstaben drucken.
+4. Klicke auf **Vorschau**, um das Ergebnis im Standardprogramm für PDFs anzusehen. Mit **PDF speichern …** wählst du einen Dateinamen und Speicherort für das fertige Blatt. Öffne es zum Drucken in deinem PDF-Programm.
+
+![Programmfenster von Bunte Klaviernoten mit ausgewählter MusicXML-Datei und Spielstufe Melodie](docs/programmfenster.png)
 
 ## Spielstufen
 
-- **Farbbalken** zeigt die ausgeschriebene Melodie als waagerechte Balken in den Tastenfarben. Der Liedtitel steht oben auf jeder Seite. Fehlt er in der Vorlage, dient der Dateiname als Ersatz. Eine halbe Note ist doppelt so lang wie eine Viertelnote und eine Pause lässt entsprechend Platz frei. Ein weißes C markiert das mittlere C. Der Farbbalkenexport erzeugt das PDF auch ohne LilyPond.
+- **Farbbalken** zeigt die ausgeschriebene Melodie als waagerechte Balken in den Tastenfarben. Jede Zeile enthält ganze Takte und beginnt mit der Taktnummer der ausgeschriebenen Spielfolge. Dünne senkrechte Striche mit zusätzlichem Abstand markieren die Taktgrenzen. Übergebundene Töne bleiben innerhalb einer Zeile durchgehend. Gerade Balkenenden zeigen an, dass ein Ton über den Zeilenumbruch gehalten wird. Der Liedtitel steht oben auf jeder Seite. Fehlt er in der Vorlage, dient der Dateiname als Ersatz. Eine halbe Note ist doppelt so lang wie eine Viertelnote und eine Pause lässt entsprechend Platz frei. Ein weißes C markiert das mittlere C. Der Farbbalkenexport erzeugt das PDF auch ohne LilyPond.
 - **Melodie** wählt im oberen Klaviersystem die höher liegende Stimme und behält bei Akkorden den obersten Ton. Wiederholungen stehen ausgeschrieben in Spielfolge. Vorschläge und Begleitstimmen entfallen.
-- **Melodie mit Bass** ergänzt ein Basssystem. Pro Takt erklingt ab dem ersten verfügbaren Einsatz höchstens ein Basston. Liegen dort mehrere Töne, bekommt der tiefste den Vorzug. Bei Vorlagen ohne Begleitung, etwa der einstimmigen Beispieldatei `hanschen-klein.mxl`, enthält das Basssystem Pausen.
+- **Melodie mit Bass** ergänzt eine einfache linke Hand. Pro Takt erklingt ab dem ersten verfügbaren Einsatz höchstens ein Basston. Liegen dort mehrere Töne, bekommt der tiefste den Vorzug. Bei Vorlagen ohne Begleitung enthält das Basssystem Pausen.
 - **Original** übernimmt alle Stimmen aus der Vorlage einschließlich zusätzlicher Instrumente. Die Zeilen- und Seitenumbrüche berechnet LilyPond für das größere Format neu.
 
-Der Prototyp verarbeitet MusicXML im Format `score-partwise` als `.musicxml`, `.xml` und `.mxl`. Die automatische Auswahl der Melodie ist eine Näherung. Tonart und Lage bleiben erhalten. Bei überlappenden Melodietönen endet der erste Ton spätestens am nächsten Einsatz.
+Bei mehrstimmigen Stücken kann die automatisch gewählte Melodie vom gewünschten Verlauf abweichen. Tonart und Lage bleiben erhalten. Bei überlappenden Melodietönen endet der erste Ton spätestens am nächsten Einsatz.
+
+## Farben auf dem Klavier
+
+| Taste | Farbe |
+| --- | --- |
+| C | Rot |
+| D | Orange |
+| E | Gelb |
+| F | Grün |
+| G | Hellblau |
+| A | Blau |
+| H (englisch B) | Violett |
 
 Die Notenköpfe erhalten die Farbe der dazugehörigen Klaviertaste. Schwarze Tasten bleiben schwarz. Direkt am mittleren C steht zusätzlich ein weißes C im roten Kreis. Halbe und ganze Noten behalten dabei ihre offenen Notenköpfe.
+
+## Liedtext
+
+**Liedtext anzeigen** übernimmt in allen Spielstufen die in der MusicXML-Datei hinterlegten Silben. In den vereinfachten Stufen wird der Text der Melodiestimme verwendet. Schalte die Option aus, wenn du ein Blatt ohne Text möchtest.
+
+Mit **Liedtext in Großbuchstaben** setzt jeder Export die Liedsilben in Großbuchstaben.
+
+## So sieht die PDF-Ausgabe aus
+
+Der Ausschnitt zeigt den Anfang von „Hänschen klein“ in der Spielstufe **Melodie** mit eingeschaltetem Liedtext.
+
+![Ausschnitt eines erzeugten A4-PDFs mit farbigen Notenköpfen, Liedtext und dem Symbol für das mittlere C](docs/pdf-melodie.png)
+
+## Wenn etwas hakt
+
+- **PowerShell findet `python` nicht.** Öffne nach der Python-Installation ein neues PowerShell-Fenster und prüfe mit `python --version`, ob der Befehl verfügbar ist. Falls deine Installation den Windows-Launcher bereitstellt, kannst du die Umgebung auch mit `py -3 -m venv .venv` anlegen.
+- **Das Programmfenster öffnet sich nicht.** Mit `.\.venv\Scripts\python.exe -m tkinter` kannst du testen, ob Python ein Tk-Fenster öffnen kann. Verwende für die virtuelle Umgebung bei Bedarf eine Python-Installation mit Tcl/Tk.
+- **LilyPond wurde nicht gefunden.** Prüfe den Ordner aus Schritt 4. Bei einer anderen Installation kannst du LilyPond über den `PATH` bereitstellen oder vor dem Programmstart in derselben PowerShell den vollständigen Pfad setzen, zum Beispiel `$env:LILYPOND = 'C:\Programme\LilyPond\bin\lilypond.exe'`.
+- **Die Datei lässt sich nicht öffnen.** Exportiere die Partitur erneut als MusicXML. Wenn du nur ein PDF oder Foto hast, brauchst du zuerst eine MusicXML-Fassung der Noten.

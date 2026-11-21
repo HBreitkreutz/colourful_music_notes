@@ -36,7 +36,7 @@ class MusicNotesApp:
         self.busy = False
 
         root.title("Bunte Klaviernoten")
-        root.minsize(490, 340)
+        root.minsize(490, 405)
         root.protocol("WM_DELETE_WINDOW", self.close)
         root.columnconfigure(0, weight=1)
 
@@ -61,14 +61,28 @@ class MusicNotesApp:
             self.level_buttons.append(choice)
             ttk.Label(levels, text=LEVEL_DETAILS[level]).grid(row=row, column=1, sticky="w", padx=(10, 0))
 
+        lyrics = ttk.LabelFrame(frame, text="Liedtext", padding=10)
+        lyrics.grid(row=3, column=0, columnspan=2, sticky="ew", pady=(0, 16))
+        lyrics.columnconfigure(0, weight=1)
+        self.include_lyrics = tk.BooleanVar(value=True)
+        self.uppercase_lyrics = tk.BooleanVar(value=False)
+        self.lyrics_toggle = ttk.Checkbutton(
+            lyrics, text="Liedtext anzeigen", variable=self.include_lyrics, command=self.update_lyrics_options,
+        )
+        self.lyrics_toggle.grid(row=0, column=0, sticky="w")
+        self.uppercase_toggle = ttk.Checkbutton(
+            lyrics, text="Liedtext in Großbuchstaben", variable=self.uppercase_lyrics,
+        )
+        self.uppercase_toggle.grid(row=1, column=0, sticky="w", pady=(4, 0))
+
         buttons = ttk.Frame(frame)
-        buttons.grid(row=3, column=0, columnspan=2, sticky="e")
+        buttons.grid(row=4, column=0, columnspan=2, sticky="e")
         self.preview_button = ttk.Button(buttons, text="Vorschau", command=self.preview, state="disabled")
         self.preview_button.grid(row=0, column=0, padx=(0, 8))
         self.export_button = ttk.Button(buttons, text="PDF speichern …", command=self.save, state="disabled")
         self.export_button.grid(row=0, column=1)
         self.status = ttk.Label(frame, wraplength=435)
-        self.status.grid(row=4, column=0, columnspan=2, sticky="w", pady=(12, 0))
+        self.status.grid(row=5, column=0, columnspan=2, sticky="w", pady=(12, 0))
 
     def browse(self):
         examples = Path(__file__).resolve().parent / "examples"
@@ -102,19 +116,25 @@ class MusicNotesApp:
 
     def set_busy(self, busy):
         self.busy = busy
-        for button in (self.browse_button, *self.level_buttons):
+        for button in (self.browse_button, self.lyrics_toggle, *self.level_buttons):
             button.configure(state="disabled" if busy else "normal")
         for button in (self.preview_button, self.export_button):
             button.configure(state="disabled" if busy or self.source is None else "normal")
+        self.update_lyrics_options()
+
+    def update_lyrics_options(self):
+        self.uppercase_toggle.configure(state="normal" if self.include_lyrics.get() and not self.busy else "disabled")
 
     def start_export(self, destination, preview):
         self.set_busy(True)
         self.status.configure(text="Noten werden gesetzt …")
         source, level = self.source, Level(self.level.get())
+        include_lyrics = self.include_lyrics.get()
+        uppercase_lyrics = self.uppercase_lyrics.get()
 
         def render():
             try:
-                export_pdf(source, destination, level)
+                export_pdf(source, destination, level, include_lyrics=include_lyrics, uppercase_lyrics=uppercase_lyrics)
             except Exception as error:
                 self.results.put(error)
             else:
