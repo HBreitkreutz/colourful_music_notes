@@ -1,0 +1,2 @@
+music21>=9.7,<11
+reportlab>=4,<5
