@@ -15,6 +15,7 @@ from reportlab.platypus import Paragraph
 
 
 PREFERRED_QUARTER_WIDTH = 14 * mm
+COMPACT_QUARTER_WIDTH = 13 * mm
 SIDE_MARGIN = 15 * mm
 TOP_MARGIN = 18 * mm
 TITLE_GAP = 15 * mm
@@ -70,7 +71,7 @@ def measure_end_times(melody):
     return sorted(end for end in ends if end > 0)
 
 
-def place_measures(ends, spans, quarter_width):
+def place_measures(ends, spans, quarter_width, measure_gap):
     held_boundaries = {
         boundary
         for _, start, end in spans
@@ -81,7 +82,7 @@ def place_measures(ends, spans, quarter_width):
     start = Fraction(0)
     for end in ends:
         # A held note keeps its continuous, duration-proportional width.
-        gap = 0 if end in held_boundaries else MEASURE_GAP
+        gap = 0 if end in held_boundaries else measure_gap
         measures.append(PlacedMeasure(
             start, end,
             float(start) * quarter_width + extra_width,
@@ -102,7 +103,7 @@ def measure_rows(measures, available_width):
         yield measures[first:]
 
 
-def draw_bar(canvas, pitch, x, y, width, color, continues_left, continues_right):
+def draw_bar(canvas, pitch, x, y, width, color, continues_left, continues_right, scale):
     # Keep adjacent attacks visible and use flat ends where a hold continues across rows.
     padding = width * 0.025
     if not continues_left:
@@ -110,16 +111,17 @@ def draw_bar(canvas, pitch, x, y, width, color, continues_left, continues_right)
         width -= padding
     if not continues_right:
         width -= padding
-    corner = min(width / 4, 2 * mm)
+    height = BAR_HEIGHT * scale
+    corner = min(width / 4, 2 * mm * scale)
     canvas.setFillColor(color)
-    canvas.roundRect(x, y, width, BAR_HEIGHT, corner, fill=1, stroke=0)
+    canvas.roundRect(x, y, width, height, corner, fill=1, stroke=0)
     if continues_left:
-        canvas.rect(x, y, corner, BAR_HEIGHT, fill=1, stroke=0)
+        canvas.rect(x, y, corner, height, fill=1, stroke=0)
     if continues_right:
-        canvas.rect(x + width - corner, y, corner, BAR_HEIGHT, fill=1, stroke=0)
+        canvas.rect(x + width - corner, y, corner, height, fill=1, stroke=0)
     if pitch == 60:
-        radius = min(3.1 * mm, width * 0.38)
-        center_x, center_y = x + radius * 1.3, y + BAR_HEIGHT / 2
+        radius = min(3.1 * mm * scale, width * 0.38)
+        center_x, center_y = x + radius * 1.3, y + height / 2
         canvas.setStrokeColor(white)
         canvas.setLineWidth(radius * 0.08)
         canvas.circle(center_x, center_y, radius, fill=1, stroke=1)
@@ -129,10 +131,12 @@ def draw_bar(canvas, pitch, x, y, width, color, continues_left, continues_right)
         canvas.drawCentredString(center_x, center_y - font_size * 0.35, "C")
 
 
-def lyric_lines(anchors, page_width):
+def lyric_lines(anchors, page_width, scale):
     """Keep longer syllables and multiple verses clear of one another."""
     verses = {}
     right_margin = page_width - SIDE_MARGIN
+    font_size = LYRIC_FONT_SIZE * scale
+    word_gap = LYRIC_WORD_GAP * scale
     for center, lyrics in anchors:
         for lyric in lyrics:
             value = lyric.text.strip() if lyric.text else ""
@@ -140,7 +144,7 @@ def lyric_lines(anchors, page_width):
                 continue
             if lyric.syllabic in {"begin", "middle"} and not value.endswith("-"):
                 value += "-"
-            width = stringWidth(value, "Helvetica", LYRIC_FONT_SIZE)
+            width = stringWidth(value, "Helvetica", font_size)
             if not width:
                 continue
             verses.setdefault(lyric.number, []).append((center, width, value))
@@ -149,20 +153,20 @@ def lyric_lines(anchors, page_width):
     for verse in sorted(verses):
         syllables = verses[verse]
         # Try to keep a verse on one line even when capitals take more space.
-        scale = min(
-            ((following - center - LYRIC_WORD_GAP) / ((width + next_width) / 2)
+        fit = min(
+            ((following - center - word_gap) / ((width + next_width) / 2)
              for (center, width, _), (following, next_width, _) in zip(syllables, syllables[1:])),
             default=1,
         )
-        scale = min(1, max(MIN_LYRIC_FONT_SIZE / LYRIC_FONT_SIZE, scale))
+        fit = min(1, max(MIN_LYRIC_FONT_SIZE / font_size, fit))
         lines = []
         for center, width, value in syllables:
-            factor = min(scale, (right_margin - SIDE_MARGIN) / width)
-            size = LYRIC_FONT_SIZE * factor
+            factor = min(fit, (right_margin - SIDE_MARGIN) / width)
+            size = font_size * factor
             width *= factor
             left = max(SIDE_MARGIN, min(center - width / 2, right_margin - width))
             line = next(
-                (line for line in lines if line[-1][0] + line[-1][1] + LYRIC_WORD_GAP <= left + 1e-6),
+                (line for line in lines if line[-1][0] + line[-1][1] + word_gap <= left + 1e-6),
                 None,
             )
             if line is None:
@@ -173,17 +177,22 @@ def lyric_lines(anchors, page_width):
     return result
 
 
-def draw_color_bars(melody, destination, title, palette):
+def draw_color_bars(melody, destination, title, palette, *, scale=1.0, compact=False):
     page_width, page_height = A4
     available_width = page_width - 2 * SIDE_MARGIN
+    bar_height = BAR_HEIGHT * scale
+    measure_gap = MEASURE_GAP * scale
+    line_extension = MEASURE_LINE_EXTENSION * scale
+    lyric_line_height = LYRIC_LINE_HEIGHT * scale
     ends = measure_end_times(melody)
     measure_numbers = {
         Fraction(melody.elementOffset(measure)): measure.measureNumberWithSuffix()
         for measure in melody.getElementsByClass(stream.Measure)
     }
     longest_measure = max((end - start for start, end in zip([0, *ends], ends)), default=1)
+    preferred_quarter_width = COMPACT_QUARTER_WIDTH if compact else PREFERRED_QUARTER_WIDTH
     # Even an unusually long measure fits on one row at the same scale as the rest.
-    quarter_width = min(PREFERRED_QUARTER_WIDTH, (available_width - MEASURE_GAP / 2) / float(longest_measure))
+    quarter_width = min(preferred_quarter_width * scale, (available_width - measure_gap / 2) / float(longest_measure))
     spans = note_spans(melody)
     starts = [start for _, start, _ in spans]
     stops = [stop for _, _, stop in spans]
@@ -192,7 +201,7 @@ def draw_color_bars(melody, destination, title, palette):
         Fraction(flat.elementOffset(event)): event.lyrics
         for event in flat.getElementsByClass(note.Note) if event.lyrics
     }
-    measures = place_measures(ends, spans, quarter_width)
+    measures = place_measures(ends, spans, quarter_width, measure_gap)
     colors = {pitch: Color(*(value / 255 for value in rgb)) for pitch, rgb in palette.items()}
     canvas = Canvas(str(destination), pagesize=A4)
     canvas.setTitle(" ".join(title.split()))
@@ -201,7 +210,7 @@ def draw_color_bars(melody, destination, title, palette):
     ))
     _, title_height = heading.wrap(available_width, page_height)
     title_y = page_height - TOP_MARGIN - title_height
-    first_row_y = title_y - TITLE_GAP - BAR_HEIGHT
+    first_row_y = title_y - TITLE_GAP - bar_height
     heading.drawOn(canvas, SIDE_MARGIN, title_y)
     y = first_row_y
     for row in measure_rows(measures, available_width):
@@ -217,8 +226,8 @@ def draw_color_bars(melody, destination, title, palette):
             bars.append((pitch, x, width, start < row_start, end > row_end))
             if start == visible_start and start in lyrics_by_onset:
                 anchors.append((x + width / 2, lyrics_by_onset[start]))
-        lyrics = lyric_lines(anchors, page_width)
-        lyric_height = len(lyrics) * LYRIC_LINE_HEIGHT
+        lyrics = lyric_lines(anchors, page_width, scale)
+        lyric_height = len(lyrics) * lyric_line_height
         if y - lyric_height < TOP_MARGIN:
             canvas.showPage()
             heading.drawOn(canvas, SIDE_MARGIN, title_y)
@@ -226,23 +235,23 @@ def draw_color_bars(melody, destination, title, palette):
         number = measure_numbers.get(row_start)
         if number is not None:
             canvas.setFillColor(MEASURE_NUMBER_COLOR)
-            canvas.setFont("Helvetica-Bold", 12)
-            canvas.drawString(SIDE_MARGIN, y + BAR_HEIGHT + MEASURE_NUMBER_GAP, number)
+            canvas.setFont("Helvetica-Bold", 12 * scale)
+            canvas.drawString(SIDE_MARGIN, y + bar_height + MEASURE_NUMBER_GAP * scale, number)
         canvas.setStrokeColor(MEASURE_LINE_COLOR)
-        canvas.setLineWidth(0.3 * mm)
+        canvas.setLineWidth(0.3 * mm * scale)
         # Bars painted over a separator stay continuous when a note crosses it.
         for measure in row:
             x = origin + measure.separator
-            canvas.line(x, y - MEASURE_LINE_EXTENSION, x, y + BAR_HEIGHT + MEASURE_LINE_EXTENSION)
+            canvas.line(x, y - line_extension, x, y + bar_height + line_extension)
 
         for pitch, x, width, continues_left, continues_right in bars:
-            draw_bar(canvas, pitch, x, y, width, colors.get(pitch % 12, black), continues_left, continues_right)
+            draw_bar(canvas, pitch, x, y, width, colors.get(pitch % 12, black), continues_left, continues_right, scale)
         canvas.setFillColor(black)
         for index, line in enumerate(lyrics, start=1):
             for left, _, size, value in line:
                 canvas.setFont("Helvetica", size)
-                canvas.drawString(left, y - index * LYRIC_LINE_HEIGHT, value)
-        y -= ROW_HEIGHT + lyric_height
+                canvas.drawString(left, y - index * lyric_line_height, value)
+        y -= ROW_HEIGHT * scale + lyric_height
         if lyrics:
-            y -= AFTER_LYRICS_GAP
+            y -= AFTER_LYRICS_GAP * scale
     canvas.save()

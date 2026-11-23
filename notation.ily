@@ -42,7 +42,9 @@
           (ly:pointer-group-interface::add-grob badge 'side-support-elements head)))))))
 
 #(set-default-paper-size "a4")
-#(set-global-staff-size 30)
+#(define normal-staff-size 30)
+% Keep the paper's text size for the title and set the music size in the layout.
+#(set-global-staff-size normal-staff-size)
 
 \paper {
   top-margin = 13\mm
@@ -70,6 +72,11 @@
 }
 
 \layout {
+  #(layout-set-staff-size (* normal-staff-size notation-scale))
+  \context {
+    \Score
+    \override SpacingSpanner.spacing-increment = #(if (< notation-scale 1) 0.9 1.2)
+  }
   \context {
     \Lyrics
     \override VerticalAxisGroup.nonstaff-unrelatedstaff-spacing.padding = #3.3

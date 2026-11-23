@@ -31,7 +31,7 @@ MusicXML ist ein Dateiformat, mit dem Notensatzprogramme Partituren austauschen 
 
 1. Exportiere ein Stück aus deinem Notensatzprogramm als **MusicXML**. Wähle beim Export, falls angeboten, das Format `score-partwise`. Die Datei kann auf `.musicxml`, `.xml` oder `.mxl` enden.
 2. Klicke auf **Datei öffnen …** und wähle die MusicXML-Datei aus.
-3. Wähle eine **Spielstufe**. Mit den beiden Einstellungen unter **Liedtext** kannst du den vorhandenen Text ausblenden oder in Großbuchstaben drucken.
+3. Wähle eine **Spielstufe** und unter **Größe** die gewünschte Darstellung. **Normal** ist voreingestellt. **Klein** setzt Noten, Farbbalken und Liedtext kompakter, **Groß** setzt sie größer. Die Titelgröße bleibt gleich. Unter **Liedtext** kannst du den vorhandenen Text ausblenden oder in Großbuchstaben drucken.
 4. Klicke auf **Vorschau**, um das Ergebnis im Standardprogramm für PDFs anzusehen. Mit **PDF speichern …** wählst du einen Dateinamen und Speicherort für das fertige Blatt. Öffne es zum Drucken in deinem PDF-Programm.
 
 ![Programmfenster von Bunte Klaviernoten mit ausgewählter MusicXML-Datei und Spielstufe Melodie](docs/programmfenster.png)
@@ -41,7 +41,7 @@ MusicXML ist ein Dateiformat, mit dem Notensatzprogramme Partituren austauschen 
 - **Farbbalken** zeigt die ausgeschriebene Melodie als waagerechte Balken in den Tastenfarben. Jede Zeile enthält ganze Takte und beginnt mit der Taktnummer der ausgeschriebenen Spielfolge. Dünne senkrechte Striche mit zusätzlichem Abstand markieren die Taktgrenzen. Übergebundene Töne bleiben innerhalb einer Zeile durchgehend. Gerade Balkenenden zeigen an, dass ein Ton über den Zeilenumbruch gehalten wird. Der Liedtitel steht oben auf jeder Seite. Fehlt er in der Vorlage, dient der Dateiname als Ersatz. Eine halbe Note ist doppelt so lang wie eine Viertelnote und eine Pause lässt entsprechend Platz frei. Ein weißes C markiert das mittlere C. Der Farbbalkenexport erzeugt das PDF auch ohne LilyPond.
 - **Melodie** wählt im oberen Klaviersystem die höher liegende Stimme und behält bei Akkorden den obersten Ton. Wiederholungen stehen ausgeschrieben in Spielfolge. Vorschläge und Begleitstimmen entfallen.
 - **Melodie mit Bass** ergänzt eine einfache linke Hand. Pro Takt erklingt ab dem ersten verfügbaren Einsatz höchstens ein Basston. Liegen dort mehrere Töne, bekommt der tiefste den Vorzug. Bei Vorlagen ohne Begleitung enthält das Basssystem Pausen.
-- **Original** übernimmt alle Stimmen aus der Vorlage einschließlich zusätzlicher Instrumente. Die Zeilen- und Seitenumbrüche berechnet LilyPond für das größere Format neu.
+- **Original** übernimmt alle Stimmen aus der Vorlage einschließlich zusätzlicher Instrumente. Die Zeilen- und Seitenumbrüche berechnet LilyPond für die gewählte Größe neu.
 
 Bei mehrstimmigen Stücken kann die automatisch gewählte Melodie vom gewünschten Verlauf abweichen. Tonart und Lage bleiben erhalten. Bei überlappenden Melodietönen endet der erste Ton spätestens am nächsten Einsatz.
 
