@@ -16,18 +16,7 @@ from music21 import (
 )
 
 from color_bars import draw_color_bars
-
-
-# Pitch classes of the marked white piano keys.
-KEY_COLORS = {
-    0: (215, 47, 60),
-    2: (231, 116, 25),
-    4: (230, 174, 0),
-    5: (35, 149, 64),
-    7: (45, 167, 207),
-    9: (39, 84, 197),
-    11: (133, 71, 174),
-}
+from settings import NotationSettings
 
 
 class Level(Enum):
@@ -335,7 +324,9 @@ def align_shared_barlines(path):
     tree.write(path, encoding="utf-8", xml_declaration=True)
 
 
-def engrave_musicxml(source, work, pdf_file, *, size=NotationSize.NORMAL):
+def engrave_musicxml(source, work, pdf_file, *, size=NotationSize.NORMAL, settings=None):
+    if settings is None:
+        settings = NotationSettings()
     lilypond, convert_xml = find_engraver()
     ly_file = work / "noten.ly"
     xml_options = ["--no-page-layout", "--no-tagline"]
@@ -343,7 +334,7 @@ def engrave_musicxml(source, work, pdf_file, *, size=NotationSize.NORMAL):
         xml_options.append("--compressed")
     run_tool([*convert_xml, *xml_options, "-o", ly_file, source], work, "MusicXML-Import")
 
-    colors = " ".join(f"({pitch} {r} {g} {b})" for pitch, (r, g, b) in KEY_COLORS.items())
+    colors = " ".join(f"({pitch} {r} {g} {b})" for pitch, (r, g, b) in settings.palette().items())
     layout_text = Path(__file__).with_name("notation.ily").read_text(encoding="utf-8")
     # Insert the style after the converter's defaults and before the score (or book).
     lines = ly_file.read_text(encoding="utf-8").splitlines(keepends=True)
@@ -356,6 +347,7 @@ def engrave_musicxml(source, work, pdf_file, *, size=NotationSize.NORMAL):
     has_lyrics = any(line.lstrip().startswith(("\\new Lyrics ", "\\context Lyrics ")) for line in lines[score_start:])
     lines[score_start:score_start] = [
         f"#(define key-colors '({colors}))\n",
+        f"#(define mark-middle-c? #{'t' if settings.mark_middle_c else 'f'})\n",
         f"#(define song-has-lyrics? #{'t' if has_lyrics else 'f'})\n",
         f"#(define notation-scale {size.factor:g})\n",
         layout_text,
@@ -428,6 +420,7 @@ def prepare_original_lyrics(source, work, include_lyrics, uppercase_lyrics):
 def export_pdf(
     source: Path, destination: Path, level: Level, *, size: NotationSize = NotationSize.NORMAL,
     include_lyrics: bool | None = None, uppercase_lyrics: bool = False,
+    settings: NotationSettings | None = None,
 ):
     source, destination = source.resolve(), destination.resolve()
     if source.suffix.lower() not in {".musicxml", ".xml", ".mxl"}:
@@ -436,12 +429,14 @@ def export_pdf(
         raise ValueError("Die ausgewählte MusicXML-Datei wurde nicht gefunden.")
     if include_lyrics is None:
         include_lyrics = level is Level.ORIGINAL or uppercase_lyrics
+    if settings is None:
+        settings = NotationSettings()
     with TemporaryDirectory(prefix="noten-", dir=destination.parent) as directory:
         work = Path(directory)
         pdf_file = work / "noten.pdf"
         if level is Level.ORIGINAL:
             original_xml = prepare_original_lyrics(source, work, include_lyrics, uppercase_lyrics)
-            engrave_musicxml(original_xml, work, pdf_file, size=size)
+            engrave_musicxml(original_xml, work, pdf_file, size=size, settings=settings)
         else:
             original = read_score(source)
             simplified = simplify(original, level, include_lyrics=include_lyrics)
@@ -449,12 +444,12 @@ def export_pdf(
                 uppercase_score_lyrics(simplified.parts[0])
             if level is Level.COLOR_BARS:
                 draw_color_bars(
-                    simplified.parts[0], pdf_file, song_title(original, source), KEY_COLORS,
-                    scale=size.factor, compact=size is NotationSize.SMALL,
+                    simplified.parts[0], pdf_file, song_title(original, source), settings.palette(),
+                    scale=size.factor, compact=size is NotationSize.SMALL, mark_middle_c=settings.mark_middle_c,
                 )
             else:
                 simplified_xml = simplified.write("musicxml", fp=work / "vereinfacht.musicxml")
                 if level is Level.BASS:
                     align_shared_barlines(simplified_xml)
-                engrave_musicxml(simplified_xml, work, pdf_file, size=size)
+                engrave_musicxml(simplified_xml, work, pdf_file, size=size, settings=settings)
         pdf_file.replace(destination)

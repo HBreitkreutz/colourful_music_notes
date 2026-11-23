@@ -38,7 +38,7 @@ MusicXML ist ein Dateiformat, mit dem Notensatzprogramme Partituren austauschen 
 
 ## Spielstufen
 
-- **Farbbalken** zeigt die ausgeschriebene Melodie als waagerechte Balken in den Tastenfarben. Jede Zeile enthält ganze Takte und beginnt mit der Taktnummer der ausgeschriebenen Spielfolge. Dünne senkrechte Striche mit zusätzlichem Abstand markieren die Taktgrenzen. Übergebundene Töne bleiben innerhalb einer Zeile durchgehend. Gerade Balkenenden zeigen an, dass ein Ton über den Zeilenumbruch gehalten wird. Der Liedtitel steht oben auf jeder Seite. Fehlt er in der Vorlage, dient der Dateiname als Ersatz. Eine halbe Note ist doppelt so lang wie eine Viertelnote und eine Pause lässt entsprechend Platz frei. Ein weißes C markiert das mittlere C. Der Farbbalkenexport erzeugt das PDF auch ohne LilyPond.
+- **Farbbalken** zeigt die ausgeschriebene Melodie als waagerechte Balken in den Tastenfarben. Jede Zeile enthält ganze Takte und beginnt mit der Taktnummer der ausgeschriebenen Spielfolge. Dünne senkrechte Striche mit zusätzlichem Abstand markieren die Taktgrenzen. Übergebundene Töne bleiben innerhalb einer Zeile durchgehend. Gerade Balkenenden zeigen an, dass ein Ton über den Zeilenumbruch gehalten wird. Der Liedtitel steht oben auf jeder Seite. Fehlt er in der Vorlage, dient der Dateiname als Ersatz. Eine halbe Note ist doppelt so lang wie eine Viertelnote und eine Pause lässt entsprechend Platz frei. Der Farbbalkenexport erzeugt das PDF auch ohne LilyPond.
 - **Melodie** wählt im oberen Klaviersystem die höher liegende Stimme und behält bei Akkorden den obersten Ton. Wiederholungen stehen ausgeschrieben in Spielfolge. Vorschläge und Begleitstimmen entfallen.
 - **Melodie mit Bass** ergänzt eine einfache linke Hand. Pro Takt erklingt ab dem ersten verfügbaren Einsatz höchstens ein Basston. Liegen dort mehrere Töne, bekommt der tiefste den Vorzug. Bei Vorlagen ohne Begleitung enthält das Basssystem Pausen.
 - **Original** übernimmt alle Stimmen aus der Vorlage einschließlich zusätzlicher Instrumente. Die Zeilen- und Seitenumbrüche berechnet LilyPond für die gewählte Größe neu.
@@ -46,6 +46,8 @@ MusicXML ist ein Dateiformat, mit dem Notensatzprogramme Partituren austauschen 
 Bei mehrstimmigen Stücken kann die automatisch gewählte Melodie vom gewünschten Verlauf abweichen. Tonart und Lage bleiben erhalten. Bei überlappenden Melodietönen endet der erste Ton spätestens am nächsten Einsatz.
 
 ## Farben auf dem Klavier
+
+Unter **Einstellungen …** kannst du für jede weiße Taste eine Farbe wählen und die Markierung für das mittlere C ein- oder ausschalten. Mit **Speichern** gelten die Werte für Vorschau und PDF-Export in allen Spielstufen, auch nach einem Neustart. **Standardwerte** setzt die Farben und die Markierung im Dialog zurück.
 
 | Taste | Farbe |
 | --- | --- |
@@ -57,7 +59,7 @@ Bei mehrstimmigen Stücken kann die automatisch gewählte Melodie vom gewünscht
 | A | Blau |
 | H (englisch B) | Violett |
 
-Die Notenköpfe erhalten die Farbe der dazugehörigen Klaviertaste. Schwarze Tasten bleiben schwarz. Direkt am mittleren C steht zusätzlich ein weißes C im roten Kreis. Halbe und ganze Noten behalten dabei ihre offenen Notenköpfe.
+Die Notenköpfe erhalten die Farbe der dazugehörigen Klaviertaste. Schwarze Tasten bleiben schwarz. Bei eingeschalteter Markierung erscheint am mittleren C ein weißes C im Kreis in der gewählten C-Farbe. Halbe und ganze Noten behalten dabei ihre offenen Notenköpfe.
 
 ## Liedtext
 

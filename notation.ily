@@ -30,7 +30,7 @@
    (make-engraver
     (acknowledgers
      ((note-head-interface engraver head source)
-      (when (equal? (key-number head) 0)
+      (when (and mark-middle-c? (equal? (key-number head) 0))
         (let ((badge (ly:engraver-make-grob engraver 'TextScript (event-cause head))))
           (ly:grob-set-property! badge 'stencil print-badge)
           (ly:grob-set-property! badge 'direction

@@ -103,7 +103,7 @@ def measure_rows(measures, available_width):
         yield measures[first:]
 
 
-def draw_bar(canvas, pitch, x, y, width, color, continues_left, continues_right, scale):
+def draw_bar(canvas, x, y, width, color, continues_left, continues_right, scale, *, mark_middle_c):
     # Keep adjacent attacks visible and use flat ends where a hold continues across rows.
     padding = width * 0.025
     if not continues_left:
@@ -119,7 +119,7 @@ def draw_bar(canvas, pitch, x, y, width, color, continues_left, continues_right,
         canvas.rect(x, y, corner, height, fill=1, stroke=0)
     if continues_right:
         canvas.rect(x + width - corner, y, corner, height, fill=1, stroke=0)
-    if pitch == 60:
+    if mark_middle_c:
         radius = min(3.1 * mm * scale, width * 0.38)
         center_x, center_y = x + radius * 1.3, y + height / 2
         canvas.setStrokeColor(white)
@@ -177,7 +177,7 @@ def lyric_lines(anchors, page_width, scale):
     return result
 
 
-def draw_color_bars(melody, destination, title, palette, *, scale=1.0, compact=False):
+def draw_color_bars(melody, destination, title, palette, *, scale=1.0, compact=False, mark_middle_c=True):
     page_width, page_height = A4
     available_width = page_width - 2 * SIDE_MARGIN
     bar_height = BAR_HEIGHT * scale
@@ -245,7 +245,10 @@ def draw_color_bars(melody, destination, title, palette, *, scale=1.0, compact=F
             canvas.line(x, y - line_extension, x, y + bar_height + line_extension)
 
         for pitch, x, width, continues_left, continues_right in bars:
-            draw_bar(canvas, pitch, x, y, width, colors.get(pitch % 12, black), continues_left, continues_right, scale)
+            draw_bar(
+                canvas, x, y, width, colors.get(pitch % 12, black), continues_left, continues_right, scale,
+                mark_middle_c=mark_middle_c and pitch == 60,
+            )
         canvas.setFillColor(black)
         for index, line in enumerate(lyrics, start=1):
             for left, _, size, value in line:
