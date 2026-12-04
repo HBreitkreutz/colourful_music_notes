@@ -8,7 +8,7 @@ import shutil
 import statistics
 import subprocess
 import sys
-from tempfile import TemporaryDirectory
+from tempfile import NamedTemporaryFile, TemporaryDirectory
 from xml.etree import ElementTree
 
 from music21 import (
@@ -21,6 +21,8 @@ from settings import NotationSettings
 
 class Level(Enum):
     COLOR_BARS = "Farbbalken"
+    GRID_BARS = "Balken im Raster"
+    STAFF_BARS = "Balken auf Notenlinien"
     MELODY = "Melodie"
     BASS = "Melodie mit Bass"
     ORIGINAL = "Original"
@@ -417,6 +419,23 @@ def prepare_original_lyrics(source, work, include_lyrics, uppercase_lyrics):
     return path
 
 
+def save_rendered_pdf(pdf_file: Path, destination: Path):
+    if os.name != "nt":
+        pdf_file.replace(destination)
+        return
+
+    # A rename on Windows would retain the private work directory's permissions.
+    # A file created beside the destination inherits the output folder's permissions.
+    pending = NamedTemporaryFile(dir=destination.parent, prefix=".noten-", suffix=".tmp", delete=False)
+    pending_path = Path(pending.name)
+    try:
+        with pending, pdf_file.open("rb") as rendered:
+            shutil.copyfileobj(rendered, pending)
+        pending_path.replace(destination)
+    finally:
+        pending_path.unlink(missing_ok=True)
+
+
 def export_pdf(
     source: Path, destination: Path, level: Level, *, size: NotationSize = NotationSize.NORMAL,
     include_lyrics: bool | None = None, uppercase_lyrics: bool = False,
@@ -442,14 +461,15 @@ def export_pdf(
             simplified = simplify(original, level, include_lyrics=include_lyrics)
             if include_lyrics and uppercase_lyrics:
                 uppercase_score_lyrics(simplified.parts[0])
-            if level is Level.COLOR_BARS:
+            if level in (Level.COLOR_BARS, Level.GRID_BARS, Level.STAFF_BARS):
                 draw_color_bars(
                     simplified.parts[0], pdf_file, song_title(original, source), settings.palette(),
                     scale=size.factor, compact=size is NotationSize.SMALL, mark_middle_c=settings.mark_middle_c,
+                    pitch_grid=level is Level.GRID_BARS, staff=level is Level.STAFF_BARS,
                 )
             else:
                 simplified_xml = simplified.write("musicxml", fp=work / "vereinfacht.musicxml")
                 if level is Level.BASS:
                     align_shared_barlines(simplified_xml)
                 engrave_musicxml(simplified_xml, work, pdf_file, size=size, settings=settings)
-        pdf_file.replace(destination)
+        save_rendered_pdf(pdf_file, destination)

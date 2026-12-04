@@ -1,6 +1,6 @@
 # Bunte Klaviernoten
 
-Bunte Klaviernoten macht aus einer MusicXML-Datei ein farbiges A4-Blatt zum Klavierspielen. Die Noten sind groß gesetzt. Kinder können die Farbe einer Note auf der passenden Klaviertaste wiederfinden und so leichter mitspielen. Für den Einstieg gibt es auch Farbbalken ohne Notenlinien.
+Bunte Klaviernoten macht aus einer MusicXML-Datei ein farbiges A4-Blatt zum Klavierspielen. Die Noten sind groß gesetzt. Kinder können die Farbe einer Note auf der passenden Klaviertaste wiederfinden und so leichter mitspielen. Für den Einstieg gibt es Farbbalken. Mit **Balken im Raster** und **Balken auf Notenlinien** können Kinder üben, die Tonhöhe an der Position eines Balkens abzulesen.
 
 ## Unter Windows einrichten
 
@@ -13,7 +13,7 @@ Bunte Klaviernoten macht aus einer MusicXML-Datei ein farbiges A4-Blatt zum Klav
    .\.venv\Scripts\python.exe -m pip install -r requirements.txt
    ```
 
-4. Für **Melodie**, **Melodie mit Bass** und **Original** brauchst du zusätzlich LilyPond. Lade das Windows-Paket für **LilyPond 2.26.0 (x86_64)** herunter und entpacke den vollständigen Ordner `lilypond-2.26.0` nach `.venv`. Danach sollte die Datei `.venv\lilypond-2.26.0\bin\lilypond.exe` existieren. Das zugehörige Programm `musicxml2ly` steckt bereits im Paket. Für **Farbbalken** reicht die Python-Einrichtung aus Schritt 3. [LilyPond herunterladen](https://lilypond.org/download.html#windows)
+4. Für **Melodie**, **Melodie mit Bass** und **Original** brauchst du zusätzlich LilyPond. Lade das Windows-Paket für **LilyPond 2.26.0 (x86_64)** herunter und entpacke den vollständigen Ordner `lilypond-2.26.0` nach `.venv`. Danach sollte die Datei `.venv\lilypond-2.26.0\bin\lilypond.exe` existieren. Das zugehörige Programm `musicxml2ly` steckt bereits im Paket. Für die drei Balken-Spielstufen reicht die Python-Einrichtung aus Schritt 3. [LilyPond herunterladen](https://lilypond.org/download.html#windows)
 
 ### Programm starten
 
@@ -39,6 +39,8 @@ MusicXML ist ein Dateiformat, mit dem Notensatzprogramme Partituren austauschen 
 ## Spielstufen
 
 - **Farbbalken** zeigt die ausgeschriebene Melodie als waagerechte Balken in den Tastenfarben. Jede Zeile enthält ganze Takte und beginnt mit der Taktnummer der ausgeschriebenen Spielfolge. Dünne senkrechte Striche mit zusätzlichem Abstand markieren die Taktgrenzen. Übergebundene Töne bleiben innerhalb einer Zeile durchgehend. Gerade Balkenenden zeigen an, dass ein Ton über den Zeilenumbruch gehalten wird. Der Liedtitel steht oben auf jeder Seite. Fehlt er in der Vorlage, dient der Dateiname als Ersatz. Eine halbe Note ist doppelt so lang wie eine Viertelnote und eine Pause lässt entsprechend Platz frei. Der Farbbalkenexport erzeugt das PDF auch ohne LilyPond.
+- **Balken im Raster** zeigt dieselbe Melodie von links nach rechts. Je höher ein Ton klingt, desto weiter oben liegt sein Balken. Links steht der Tastenname mit Oktave (C4 ist das mittlere C). Gespielte schwarze Tasten bekommen eine eigene Zeile. Die Balkenlänge zeigt, wie lange die Taste gehalten wird. Pausen lassen Platz frei. Feine senkrechte Linien markieren die Zählzeiten, kräftigere Linien trennen die Takte.
+- **Balken auf Notenlinien** setzt die Melodie als Farbbalken in ein fünfliniges Notensystem mit Violinschlüssel. Die Balken liegen auf derselben Linie oder im selben Zwischenraum wie die entsprechenden Notenköpfe. Für Töne wie das mittlere C erscheinen Hilfslinien. Vorzeichen stehen am Anfang des jeweiligen Balkens. Spieldauer und Pausen lassen sich an der Balkenlänge und den freien Stellen ablesen.
 - **Melodie** wählt im oberen Klaviersystem die höher liegende Stimme und behält bei Akkorden den obersten Ton. Wiederholungen stehen ausgeschrieben in Spielfolge. Vorschläge und Begleitstimmen entfallen.
 - **Melodie mit Bass** ergänzt eine einfache linke Hand. Pro Takt erklingt ab dem ersten verfügbaren Einsatz höchstens ein Basston. Liegen dort mehrere Töne, bekommt der tiefste den Vorzug. Bei Vorlagen ohne Begleitung enthält das Basssystem Pausen.
 - **Original** übernimmt alle Stimmen aus der Vorlage einschließlich zusätzlicher Instrumente. Die Zeilen- und Seitenumbrüche berechnet LilyPond für die gewählte Größe neu.

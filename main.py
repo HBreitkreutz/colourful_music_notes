@@ -15,6 +15,8 @@ from settings import NotationSettings, load_settings, save_settings, settings_pa
 MUSICXML_FILES = [("MusicXML", "*.musicxml *.mxl *.xml"), ("Alle Dateien", "*.*")]
 LEVEL_DETAILS = {
     Level.COLOR_BARS: "Tastenfarben und Balkenlängen",
+    Level.GRID_BARS: "Die Höhe zeigt den Ton, die Länge die Spieldauer",
+    Level.STAFF_BARS: "Farbbalken im Violinschlüssel",
     Level.MELODY: "Eine Melodiestimme für die rechte Hand",
     Level.BASS: "Melodie rechts und bis zu ein Basston pro Takt links",
     Level.ORIGINAL: "Alle Stimmen der Vorlage",

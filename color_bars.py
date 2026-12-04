@@ -1,9 +1,10 @@
 from bisect import bisect_left, bisect_right
 from dataclasses import dataclass
 from fractions import Fraction
+from math import ceil, floor
 from xml.sax.saxutils import escape
 
-from music21 import note, stream
+from music21 import meter, note, stream
 from reportlab.lib.colors import Color, HexColor, black, white
 from reportlab.lib.enums import TA_CENTER
 from reportlab.lib.pagesizes import A4
@@ -12,6 +13,12 @@ from reportlab.lib.units import mm
 from reportlab.pdfbase.pdfmetrics import stringWidth
 from reportlab.pdfgen.canvas import Canvas
 from reportlab.platypus import Paragraph
+
+from settings import WHITE_KEYS
+from staff_bars import (
+    CLEF_WIDTH, STAFF_STEP, STAFF_TOP, draw_accidental, draw_ledger_lines, draw_treble_staff,
+    staff_accidentals, staff_position,
+)
 
 
 PREFERRED_QUARTER_WIDTH = 14 * mm
@@ -31,6 +38,10 @@ MIN_LYRIC_FONT_SIZE = 9.5
 LYRIC_LINE_HEIGHT = 15
 LYRIC_WORD_GAP = 2
 AFTER_LYRICS_GAP = 5 * mm
+GRID_LANE_HEIGHT = 7.5 * mm
+GRID_LABEL_SIZE = 12
+GRID_LABEL_GAP = 3 * mm
+GRID_LINE_COLOR = HexColor("#BCC5CB")
 
 
 @dataclass(frozen=True)
@@ -39,6 +50,17 @@ class PlacedMeasure:
     end: Fraction
     left: float
     separator: float
+
+
+@dataclass(frozen=True)
+class PlacedBar:
+    pitch: float
+    x: float
+    width: float
+    continues_left: bool
+    continues_right: bool
+    staff_position: int = 0
+    accidental: float | None = None
 
 
 def note_spans(melody):
@@ -103,7 +125,74 @@ def measure_rows(measures, available_width):
         yield measures[first:]
 
 
-def draw_bar(canvas, x, y, width, color, continues_left, continues_right, scale, *, mark_middle_c):
+def grid_pitch_labels(flat):
+    """Keep the white-key steps in the melody's range and add played accidentals."""
+    pitches = {event.pitch.ps: event.pitch for event in flat.getElementsByClass(note.Note)}
+    if not pitches:
+        return {}
+    white_names = {number: name for name, (number, _) in WHITE_KEYS.items()}
+    labels = {}
+    for number in range(ceil(min(pitches)), floor(max(pitches)) + 1):
+        if number % 12 in white_names:
+            labels[number] = f"{white_names[number % 12]}{number // 12 - 1}"
+    for number, pitch in pitches.items():
+        if number not in labels:
+            labels[number] = f"{pitch.german}{pitch.implicitOctave}" if number % 1 == 0 else pitch.nameWithOctave
+    return dict(sorted(labels.items()))
+
+
+def grid_beat_offsets(melody):
+    beats = {}
+    signature = meter.TimeSignature("4/4")
+    for measure in melody.getElementsByClass(stream.Measure):
+        signature = measure.timeSignature or signature
+        start = Fraction(melody.elementOffset(measure))
+        # Start pickups partway through the pattern and carry it through overfull measures.
+        padding = Fraction(measure.paddingLeft)
+        bar_length = Fraction(signature.barDuration.quarterLength)
+        patterns = ceil((Fraction(measure.quarterLength) + padding) / bar_length)
+        offsets = [Fraction(offset) for offset in signature.getBeatOffsets()]
+        beats[start] = [cycle * bar_length + offset - padding for cycle in range(patterns) for offset in offsets]
+    return beats
+
+
+def fit_grid_lanes(labels, bars, capacity):
+    if len(labels) <= capacity or not bars:
+        return labels
+    # For widely separated registers, keep this row's keys large enough to read.
+    played = {bar.pitch for bar in bars}
+    low, high = min(played), max(played)
+    local = {pitch: name for pitch, name in labels.items() if low <= pitch <= high}
+    if len(local) <= capacity:
+        return local
+    return {pitch: name for pitch, name in local.items() if pitch in played}
+
+
+def draw_pitch_grid(canvas, lanes, beats, row, left, bottom, lane_height, quarter_width, scale):
+    origin = left - row[0].left
+    right = origin + row[-1].separator
+    top = bottom + len(lanes) * lane_height
+    label_size = min(GRID_LABEL_SIZE * scale, lane_height * 0.72)
+    canvas.setFont("Helvetica-Bold", label_size)
+    canvas.setFillColor(MEASURE_NUMBER_COLOR)
+    canvas.setStrokeColor(GRID_LINE_COLOR)
+    canvas.setLineWidth(0.18 * mm * scale)
+    for index, name in enumerate(lanes.values()):
+        y = bottom + index * lane_height
+        canvas.line(left, y, right, y)
+        canvas.drawRightString(left - GRID_LABEL_GAP * scale, y + lane_height / 2 - label_size * 0.35, name)
+    canvas.line(left, top, right, top)
+    for measure in row:
+        for beat in beats.get(measure.start, ()):
+            if 0 < beat < measure.end - measure.start:
+                x = origin + measure.left + float(beat) * quarter_width
+                canvas.line(x, bottom, x, top)
+
+
+def draw_bar(
+    canvas, x, y, width, color, continues_left, continues_right, scale, *,
+    mark_middle_c, accidental=None, badge_ratio=0.31,
+):
     # Keep adjacent attacks visible and use flat ends where a hold continues across rows.
     padding = width * 0.025
     if not continues_left:
@@ -119,8 +208,15 @@ def draw_bar(canvas, x, y, width, color, continues_left, continues_right, scale,
         canvas.rect(x, y, corner, height, fill=1, stroke=0)
     if continues_right:
         canvas.rect(x + width - corner, y, corner, height, fill=1, stroke=0)
+    if accidental is not None:
+        inset = min(height * 0.18, width * 0.12)
+        symbol_width = min(height * (1.45 if abs(accidental) == 2 else 1), width * (0.36 if mark_middle_c else 0.75))
+        draw_accidental(canvas, accidental, x + inset, y + height * 0.12, symbol_width, height * 0.76, color)
+        if mark_middle_c:
+            x += inset + symbol_width
+            width -= inset + symbol_width
     if mark_middle_c:
-        radius = min(3.1 * mm * scale, width * 0.38)
+        radius = min(height * badge_ratio, width * 0.38)
         center_x, center_y = x + radius * 1.3, y + height / 2
         canvas.setStrokeColor(white)
         canvas.setLineWidth(radius * 0.08)
@@ -177,12 +273,23 @@ def lyric_lines(anchors, page_width, scale):
     return result
 
 
-def draw_color_bars(melody, destination, title, palette, *, scale=1.0, compact=False, mark_middle_c=True):
+def draw_color_bars(
+    melody, destination, title, palette, *, scale=1.0, compact=False, mark_middle_c=True, pitch_grid=False, staff=False,
+):
     page_width, page_height = A4
-    available_width = page_width - 2 * SIDE_MARGIN
-    bar_height = BAR_HEIGHT * scale
-    measure_gap = MEASURE_GAP * scale
-    line_extension = MEASURE_LINE_EXTENSION * scale
+    content_width = page_width - 2 * SIDE_MARGIN
+    flat = melody.flatten()
+    labels = grid_pitch_labels(flat) if pitch_grid else {}
+    beats = grid_beat_offsets(melody) if pitch_grid else {}
+    left = SIDE_MARGIN
+    if labels:
+        label_width = max(stringWidth(name, "Helvetica-Bold", GRID_LABEL_SIZE * scale) for name in labels.values())
+        left += label_width + GRID_LABEL_GAP * scale
+    if staff:
+        left += CLEF_WIDTH * STAFF_STEP * scale
+    available_width = page_width - SIDE_MARGIN - left
+    measure_gap = 0 if pitch_grid or staff else MEASURE_GAP * scale
+    line_extension = 0 if pitch_grid else MEASURE_LINE_EXTENSION * scale
     lyric_line_height = LYRIC_LINE_HEIGHT * scale
     ends = measure_end_times(melody)
     measure_numbers = {
@@ -196,11 +303,11 @@ def draw_color_bars(melody, destination, title, palette, *, scale=1.0, compact=F
     spans = note_spans(melody)
     starts = [start for _, start, _ in spans]
     stops = [stop for _, _, stop in spans]
-    flat = melody.flatten()
-    lyrics_by_onset = {
-        Fraction(flat.elementOffset(event)): event.lyrics
-        for event in flat.getElementsByClass(note.Note) if event.lyrics
+    notes_by_onset = {
+        Fraction(flat.elementOffset(event)): event
+        for event in flat.getElementsByClass(note.Note) if event.quarterLength > 0
     }
+    accidentals = staff_accidentals(notes_by_onset, ends) if staff else {}
     measures = place_measures(ends, spans, quarter_width, measure_gap)
     colors = {pitch: Color(*(value / 255 for value in rgb)) for pitch, rgb in palette.items()}
     canvas = Canvas(str(destination), pagesize=A4)
@@ -208,14 +315,14 @@ def draw_color_bars(melody, destination, title, palette, *, scale=1.0, compact=F
     heading = Paragraph(escape(title), ParagraphStyle(
         "SongTitle", fontName="Helvetica-Bold", fontSize=24, leading=29, alignment=TA_CENTER,
     ))
-    _, title_height = heading.wrap(available_width, page_height)
+    _, title_height = heading.wrap(content_width, page_height)
     title_y = page_height - TOP_MARGIN - title_height
-    first_row_y = title_y - TITLE_GAP - bar_height
+    first_row_top = title_y - TITLE_GAP
     heading.drawOn(canvas, SIDE_MARGIN, title_y)
-    y = first_row_y
+    row_top = first_row_top
     for row in measure_rows(measures, available_width):
         row_start, row_end = row[0].start, row[-1].end
-        origin = SIDE_MARGIN - row[0].left
+        origin = left - row[0].left
         bars = []
         anchors = []
         for pitch, start, end in spans[bisect_right(stops, row_start):bisect_left(starts, row_end)]:
@@ -223,38 +330,80 @@ def draw_color_bars(melody, destination, title, palette, *, scale=1.0, compact=F
             measure = measures[bisect_right(ends, visible_start)]
             x = origin + measure.left + float(visible_start - measure.start) * quarter_width
             width = float(visible_end - visible_start) * quarter_width
-            bars.append((pitch, x, width, start < row_start, end > row_end))
-            if start == visible_start and start in lyrics_by_onset:
-                anchors.append((x + width / 2, lyrics_by_onset[start]))
+            event = notes_by_onset[start]
+            bars.append(PlacedBar(
+                pitch, x, width, start < row_start, end > row_end,
+                staff_position(event.pitch) if staff else 0,
+                accidentals.get(start) if start == visible_start else None,
+            ))
+            if start == visible_start and event.lyrics:
+                anchors.append((x + width / 2, event.lyrics))
         lyrics = lyric_lines(anchors, page_width, scale)
         lyric_height = len(lyrics) * lyric_line_height
-        if y - lyric_height < TOP_MARGIN:
+        bar_scale = scale
+        row_height = BAR_HEIGHT * scale
+        bar_offsets = {}
+        room = max(STAFF_STEP * scale, first_row_top - TOP_MARGIN - lyric_height)
+        if labels:
+            lane_height = GRID_LANE_HEIGHT * scale
+            room = max(lane_height, room)
+            lanes = fit_grid_lanes(labels, bars, room / lane_height)
+            lane_height = min(lane_height, room / len(lanes))
+            row_height = len(lanes) * lane_height
+            padding = 0.1 * lane_height
+            bar_scale = (lane_height - 2 * padding) / BAR_HEIGHT
+            bar_offsets = {pitch: index * lane_height + padding for index, pitch in enumerate(lanes)}
+        elif staff:
+            positions = [bar.staff_position for bar in bars]
+            low = min(-3, min(positions, default=0))
+            high = max(STAFF_TOP + 2, max(positions, default=0))
+            step = min(STAFF_STEP * scale, room / (high - low + 1.45))
+            bar_scale = 1.45 * step / BAR_HEIGHT
+            row_height = (high - low) * step + BAR_HEIGHT * bar_scale
+        if row_top - row_height - lyric_height < TOP_MARGIN and row_top != first_row_top:
             canvas.showPage()
             heading.drawOn(canvas, SIDE_MARGIN, title_y)
-            y = first_row_y
+            row_top = first_row_top
+        y = row_top - row_height
         number = measure_numbers.get(row_start)
         if number is not None:
             canvas.setFillColor(MEASURE_NUMBER_COLOR)
             canvas.setFont("Helvetica-Bold", 12 * scale)
-            canvas.drawString(SIDE_MARGIN, y + bar_height + MEASURE_NUMBER_GAP * scale, number)
-        canvas.setStrokeColor(MEASURE_LINE_COLOR)
+            canvas.drawString(SIDE_MARGIN if staff else left, row_top + MEASURE_NUMBER_GAP * scale, number)
+        canvas.setStrokeColor(black if staff else MEASURE_LINE_COLOR)
         canvas.setLineWidth(0.3 * mm * scale)
+        measure_bottom, measure_top = y - line_extension, row_top + line_extension
+        if labels:
+            canvas.saveState()
+            draw_pitch_grid(canvas, lanes, beats, row, left, y, lane_height, quarter_width, scale)
+            canvas.restoreState()
+            canvas.line(left, y, left, row_top)
+        elif staff:
+            measure_bottom = y - low * step + BAR_HEIGHT * bar_scale / 2
+            measure_top = measure_bottom + STAFF_TOP * step
+            right = origin + row[-1].separator
+            draw_treble_staff(canvas, SIDE_MARGIN, right, measure_bottom, step)
+            for bar in bars:
+                draw_ledger_lines(canvas, bar.staff_position, bar.x, bar.width, left - step, right, measure_bottom, step)
         # Bars painted over a separator stay continuous when a note crosses it.
         for measure in row:
             x = origin + measure.separator
-            canvas.line(x, y - line_extension, x, y + bar_height + line_extension)
+            canvas.line(x, measure_bottom, x, measure_top)
 
-        for pitch, x, width, continues_left, continues_right in bars:
+        for bar in bars:
+            offset = (bar.staff_position - low) * step if staff else bar_offsets.get(bar.pitch, 0)
             draw_bar(
-                canvas, x, y, width, colors.get(pitch % 12, black), continues_left, continues_right, scale,
-                mark_middle_c=mark_middle_c and pitch == 60,
+                canvas, bar.x, y + offset, bar.width, colors.get(bar.pitch % 12, black),
+                bar.continues_left, bar.continues_right, bar_scale,
+                mark_middle_c=mark_middle_c and bar.pitch == 60, accidental=bar.accidental,
+                badge_ratio=0.46 if staff else 0.31,
             )
         canvas.setFillColor(black)
         for index, line in enumerate(lyrics, start=1):
-            for left, _, size, value in line:
+            for text_left, _, size, value in line:
                 canvas.setFont("Helvetica", size)
-                canvas.drawString(left, y - index * lyric_line_height, value)
-        y -= ROW_HEIGHT * scale + lyric_height
-        if lyrics:
-            y -= AFTER_LYRICS_GAP * scale
+                canvas.drawString(text_left, y - index * lyric_line_height, value)
+        row_top = y - (ROW_HEIGHT - BAR_HEIGHT) * scale - lyric_height
+        if lyrics and not pitch_grid:
+            row_top -= AFTER_LYRICS_GAP * scale
     canvas.save()
