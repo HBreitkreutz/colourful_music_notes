@@ -136,14 +136,26 @@ class MusicNotesApp:
             self.level_buttons.append(choice)
             ttk.Label(levels, text=LEVEL_DETAILS[level]).grid(row=row, column=1, sticky="w", padx=(10, 0))
 
-        sizes = ttk.LabelFrame(frame, text="Größe", padding=10)
-        sizes.grid(row=3, column=0, columnspan=2, sticky="ew", pady=(0, 16))
+        layout_options = ttk.Frame(frame)
+        layout_options.grid(row=3, column=0, columnspan=2, sticky="ew", pady=(0, 16))
+        layout_options.columnconfigure(1, weight=1)
+        sizes = ttk.LabelFrame(layout_options, text="Größe", padding=10)
+        sizes.grid(row=0, column=0, sticky="ew", padx=(0, 12))
         self.notation_size = tk.StringVar(value=NotationSize.NORMAL.name)
         self.size_buttons = []
         for column, size in enumerate(NotationSize):
             choice = ttk.Radiobutton(sizes, text=size.label, value=size.name, variable=self.notation_size)
             choice.grid(row=0, column=column, sticky="w", padx=(0, 16))
             self.size_buttons.append(choice)
+
+        page_format = ttk.LabelFrame(layout_options, text="Seitenformat (A4)", padding=10)
+        page_format.grid(row=0, column=1, sticky="ew")
+        self.landscape = tk.BooleanVar(value=False)
+        self.orientation_buttons = []
+        for column, (label, landscape) in enumerate((("Hochformat", False), ("Querformat", True))):
+            choice = ttk.Radiobutton(page_format, text=label, value=landscape, variable=self.landscape)
+            choice.grid(row=0, column=column, sticky="w", padx=(0, 16))
+            self.orientation_buttons.append(choice)
 
         lyrics = ttk.LabelFrame(frame, text="Liedtext", padding=10)
         lyrics.grid(row=4, column=0, columnspan=2, sticky="ew", pady=(0, 16))
@@ -209,7 +221,10 @@ class MusicNotesApp:
 
     def set_busy(self, busy):
         self.busy = busy
-        for button in (self.browse_button, self.settings_button, self.lyrics_toggle, *self.level_buttons, *self.size_buttons):
+        for button in (
+            self.browse_button, self.settings_button, self.lyrics_toggle,
+            *self.level_buttons, *self.size_buttons, *self.orientation_buttons,
+        ):
             button.configure(state="disabled" if busy else "normal")
         for button in (self.preview_button, self.export_button):
             button.configure(state="disabled" if busy or self.source is None else "normal")
@@ -223,6 +238,7 @@ class MusicNotesApp:
         self.status.configure(text="Noten werden gesetzt …")
         source, level = self.source, Level(self.level.get())
         size = NotationSize[self.notation_size.get()]
+        landscape = self.landscape.get()
         include_lyrics = self.include_lyrics.get()
         uppercase_lyrics = self.uppercase_lyrics.get()
         settings = self.settings
@@ -230,7 +246,7 @@ class MusicNotesApp:
         def render():
             try:
                 export_pdf(
-                    source, destination, level, size=size,
+                    source, destination, level, size=size, landscape=landscape,
                     include_lyrics=include_lyrics, uppercase_lyrics=uppercase_lyrics, settings=settings,
                 )
             except Exception as error:

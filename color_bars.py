@@ -7,7 +7,7 @@ from xml.sax.saxutils import escape
 from music21 import meter, note, stream
 from reportlab.lib.colors import Color, HexColor, black, white
 from reportlab.lib.enums import TA_CENTER
-from reportlab.lib.pagesizes import A4
+from reportlab.lib.pagesizes import A4, landscape as landscape_page_size
 from reportlab.lib.styles import ParagraphStyle
 from reportlab.lib.units import mm
 from reportlab.pdfbase.pdfmetrics import stringWidth
@@ -42,6 +42,8 @@ GRID_LANE_HEIGHT = 7.5 * mm
 GRID_LABEL_SIZE = 12
 GRID_LABEL_GAP = 3 * mm
 GRID_LINE_COLOR = HexColor("#BCC5CB")
+WHITE_KEY_NAMES = {number: name for name, (number, _) in WHITE_KEYS.items()}
+BLACK_KEY_PITCH_CLASSES = set(range(12)) - WHITE_KEY_NAMES.keys()
 
 
 @dataclass(frozen=True)
@@ -125,20 +127,25 @@ def measure_rows(measures, available_width):
         yield measures[first:]
 
 
-def grid_pitch_labels(flat):
-    """Keep the white-key steps in the melody's range and add played accidentals."""
-    pitches = {event.pitch.ps: event.pitch for event in flat.getElementsByClass(note.Note)}
-    if not pitches:
+def neighboring_white_keys(pitch):
+    lower, upper = floor(pitch), ceil(pitch)
+    if lower % 12 in BLACK_KEY_PITCH_CLASSES:
+        lower -= 1
+    if upper % 12 in BLACK_KEY_PITCH_CLASSES:
+        upper += 1
+    return lower, upper
+
+
+def grid_pitch_labels(spans):
+    if not spans:
         return {}
-    white_names = {number: name for name, (number, _) in WHITE_KEYS.items()}
-    labels = {}
-    for number in range(ceil(min(pitches)), floor(max(pitches)) + 1):
-        if number % 12 in white_names:
-            labels[number] = f"{white_names[number % 12]}{number // 12 - 1}"
-    for number, pitch in pitches.items():
-        if number not in labels:
-            labels[number] = f"{pitch.german}{pitch.implicitOctave}" if number % 1 == 0 else pitch.nameWithOctave
-    return dict(sorted(labels.items()))
+    pitches = [pitch for pitch, _, _ in spans]
+    low, _ = neighboring_white_keys(min(pitches))
+    _, high = neighboring_white_keys(max(pitches))
+    return {
+        pitch: f"{WHITE_KEY_NAMES[pitch % 12]}{pitch // 12 - 1}"
+        for pitch in range(low, high + 1) if pitch % 12 in WHITE_KEY_NAMES
+    }
 
 
 def grid_beat_offsets(melody):
@@ -160,12 +167,25 @@ def fit_grid_lanes(labels, bars, capacity):
     if len(labels) <= capacity or not bars:
         return labels
     # For widely separated registers, keep this row's keys large enough to read.
-    played = {bar.pitch for bar in bars}
-    low, high = min(played), max(played)
+    required = {pitch for bar in bars for pitch in neighboring_white_keys(bar.pitch)}
+    low, high = min(required), max(required)
     local = {pitch: name for pitch, name in labels.items() if low <= pitch <= high}
     if len(local) <= capacity:
         return local
-    return {pitch: name for pitch, name in local.items() if pitch in played}
+    return {pitch: name for pitch, name in local.items() if pitch in required}
+
+
+def grid_bar_offsets(lanes, bars, lane_height, padding):
+    # Black keys sit halfway between the adjacent white-key centers.
+    indices = {pitch: index for index, pitch in enumerate(lanes)}
+    offsets = {}
+    for pitch in {bar.pitch for bar in bars}:
+        lower, upper = neighboring_white_keys(pitch)
+        index = indices[lower]
+        if lower != upper:
+            index += (indices[upper] - index) * (pitch - lower) / (upper - lower)
+        offsets[pitch] = index * lane_height + padding
+    return offsets
 
 
 def draw_pitch_grid(canvas, lanes, beats, row, left, bottom, lane_height, quarter_width, scale):
@@ -189,9 +209,28 @@ def draw_pitch_grid(canvas, lanes, beats, row, left, bottom, lane_height, quarte
                 canvas.line(x, bottom, x, top)
 
 
+def draw_hatched_bar(canvas, outline, x, y, width, height, colors):
+    canvas.saveState()
+    canvas.setFillColor(white)
+    canvas.clipPath(outline, stroke=0, fill=1)
+    spacing = height * 0.36
+    stripe_count = ceil((width + height) / (2 * spacing))
+    stripe_origin = x + (width - height - spacing) / 2
+    canvas.setLineWidth(height * 0.19)
+    for index in range(-stripe_count, stripe_count + 1):
+        stripe_x = stripe_origin + index * spacing
+        canvas.setStrokeColor(colors[index % 2])
+        canvas.line(stripe_x - height, y - height, stripe_x + 2 * height, y + 2 * height)
+    canvas.setStrokeColor(black)
+    # Keep the outline inside the note's duration by clipping half of the stroke.
+    canvas.setLineWidth(min(width, height) * 0.13)
+    canvas.drawPath(outline)
+    canvas.restoreState()
+
+
 def draw_bar(
     canvas, x, y, width, color, continues_left, continues_right, scale, *,
-    mark_middle_c, accidental=None, badge_ratio=0.31,
+    mark_middle_c, accidental=None, badge_ratio=0.31, hatch_colors=None,
 ):
     # Keep adjacent attacks visible and use flat ends where a hold continues across rows.
     padding = width * 0.025
@@ -202,6 +241,13 @@ def draw_bar(
         width -= padding
     height = BAR_HEIGHT * scale
     corner = min(width / 4, 2 * mm * scale)
+    if hatch_colors:
+        left_corner = 0 if continues_left else corner
+        right_corner = 0 if continues_right else corner
+        outline = canvas.beginPath()
+        outline.roundRect(x, y, width, height, (left_corner, right_corner, left_corner, right_corner))
+        draw_hatched_bar(canvas, outline, x, y, width, height, hatch_colors)
+        return
     canvas.setFillColor(color)
     canvas.roundRect(x, y, width, height, corner, fill=1, stroke=0)
     if continues_left:
@@ -275,11 +321,14 @@ def lyric_lines(anchors, page_width, scale):
 
 def draw_color_bars(
     melody, destination, title, palette, *, scale=1.0, compact=False, mark_middle_c=True, pitch_grid=False, staff=False,
+    landscape=False,
 ):
-    page_width, page_height = A4
+    page_size = landscape_page_size(A4) if landscape else A4
+    page_width, page_height = page_size
     content_width = page_width - 2 * SIDE_MARGIN
     flat = melody.flatten()
-    labels = grid_pitch_labels(flat) if pitch_grid else {}
+    spans = note_spans(melody)
+    labels = grid_pitch_labels(spans) if pitch_grid else {}
     beats = grid_beat_offsets(melody) if pitch_grid else {}
     left = SIDE_MARGIN
     if labels:
@@ -300,7 +349,6 @@ def draw_color_bars(
     preferred_quarter_width = COMPACT_QUARTER_WIDTH if compact else PREFERRED_QUARTER_WIDTH
     # Even an unusually long measure fits on one row at the same scale as the rest.
     quarter_width = min(preferred_quarter_width * scale, (available_width - measure_gap / 2) / float(longest_measure))
-    spans = note_spans(melody)
     starts = [start for _, start, _ in spans]
     stops = [stop for _, _, stop in spans]
     notes_by_onset = {
@@ -310,7 +358,7 @@ def draw_color_bars(
     accidentals = staff_accidentals(notes_by_onset, ends) if staff else {}
     measures = place_measures(ends, spans, quarter_width, measure_gap)
     colors = {pitch: Color(*(value / 255 for value in rgb)) for pitch, rgb in palette.items()}
-    canvas = Canvas(str(destination), pagesize=A4)
+    canvas = Canvas(str(destination), pagesize=page_size)
     canvas.setTitle(" ".join(title.split()))
     heading = Paragraph(escape(title), ParagraphStyle(
         "SongTitle", fontName="Helvetica-Bold", fontSize=24, leading=29, alignment=TA_CENTER,
@@ -352,7 +400,7 @@ def draw_color_bars(
             row_height = len(lanes) * lane_height
             padding = 0.1 * lane_height
             bar_scale = (lane_height - 2 * padding) / BAR_HEIGHT
-            bar_offsets = {pitch: index * lane_height + padding for index, pitch in enumerate(lanes)}
+            bar_offsets = grid_bar_offsets(lanes, bars, lane_height, padding)
         elif staff:
             positions = [bar.staff_position for bar in bars]
             low = min(-3, min(positions, default=0))
@@ -392,11 +440,15 @@ def draw_color_bars(
 
         for bar in bars:
             offset = (bar.staff_position - low) * step if staff else bar_offsets.get(bar.pitch, 0)
+            pitch_class = bar.pitch % 12
+            hatch_colors = None
+            if not staff and pitch_class in BLACK_KEY_PITCH_CLASSES:
+                hatch_colors = colors.get(pitch_class - 1, black), colors.get(pitch_class + 1, black)
             draw_bar(
-                canvas, bar.x, y + offset, bar.width, colors.get(bar.pitch % 12, black),
+                canvas, bar.x, y + offset, bar.width, colors.get(pitch_class, black),
                 bar.continues_left, bar.continues_right, bar_scale,
                 mark_middle_c=mark_middle_c and bar.pitch == 60, accidental=bar.accidental,
-                badge_ratio=0.46 if staff else 0.31,
+                badge_ratio=0.46 if staff else 0.31, hatch_colors=hatch_colors,
             )
         canvas.setFillColor(black)
         for index, line in enumerate(lyrics, start=1):

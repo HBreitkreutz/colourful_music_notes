@@ -326,7 +326,7 @@ def align_shared_barlines(path):
     tree.write(path, encoding="utf-8", xml_declaration=True)
 
 
-def engrave_musicxml(source, work, pdf_file, *, size=NotationSize.NORMAL, settings=None):
+def engrave_musicxml(source, work, pdf_file, *, size=NotationSize.NORMAL, landscape=False, settings=None):
     if settings is None:
         settings = NotationSettings()
     lilypond, convert_xml = find_engraver()
@@ -347,11 +347,13 @@ def engrave_musicxml(source, work, pdf_file, *, size=NotationSize.NORMAL, settin
     if score_start is None:
         raise ValueError("Die MusicXML-Datei enthält keine Partitur für den Export.")
     has_lyrics = any(line.lstrip().startswith(("\\new Lyrics ", "\\context Lyrics ")) for line in lines[score_start:])
+    paper_size = "a4landscape" if landscape else "a4"
     lines[score_start:score_start] = [
         f"#(define key-colors '({colors}))\n",
         f"#(define mark-middle-c? #{'t' if settings.mark_middle_c else 'f'})\n",
         f"#(define song-has-lyrics? #{'t' if has_lyrics else 'f'})\n",
         f"#(define notation-scale {size.factor:g})\n",
+        f'#(define notation-paper-size "{paper_size}")\n',
         layout_text,
         "\n",
     ]
@@ -438,6 +440,7 @@ def save_rendered_pdf(pdf_file: Path, destination: Path):
 
 def export_pdf(
     source: Path, destination: Path, level: Level, *, size: NotationSize = NotationSize.NORMAL,
+    landscape: bool = False,
     include_lyrics: bool | None = None, uppercase_lyrics: bool = False,
     settings: NotationSettings | None = None,
 ):
@@ -455,7 +458,7 @@ def export_pdf(
         pdf_file = work / "noten.pdf"
         if level is Level.ORIGINAL:
             original_xml = prepare_original_lyrics(source, work, include_lyrics, uppercase_lyrics)
-            engrave_musicxml(original_xml, work, pdf_file, size=size, settings=settings)
+            engrave_musicxml(original_xml, work, pdf_file, size=size, landscape=landscape, settings=settings)
         else:
             original = read_score(source)
             simplified = simplify(original, level, include_lyrics=include_lyrics)
@@ -465,11 +468,11 @@ def export_pdf(
                 draw_color_bars(
                     simplified.parts[0], pdf_file, song_title(original, source), settings.palette(),
                     scale=size.factor, compact=size is NotationSize.SMALL, mark_middle_c=settings.mark_middle_c,
-                    pitch_grid=level is Level.GRID_BARS, staff=level is Level.STAFF_BARS,
+                    pitch_grid=level is Level.GRID_BARS, staff=level is Level.STAFF_BARS, landscape=landscape,
                 )
             else:
                 simplified_xml = simplified.write("musicxml", fp=work / "vereinfacht.musicxml")
                 if level is Level.BASS:
                     align_shared_barlines(simplified_xml)
-                engrave_musicxml(simplified_xml, work, pdf_file, size=size, settings=settings)
+                engrave_musicxml(simplified_xml, work, pdf_file, size=size, landscape=landscape, settings=settings)
         save_rendered_pdf(pdf_file, destination)

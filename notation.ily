@@ -41,7 +41,7 @@
           (ly:side-position-interface::set-axis! badge Y)
           (ly:pointer-group-interface::add-grob badge 'side-support-elements head)))))))
 
-#(set-default-paper-size "a4")
+#(set-default-paper-size notation-paper-size)
 #(define normal-staff-size 30)
 % Keep the paper's text size for the title and set the music size in the layout.
 #(set-global-staff-size normal-staff-size)
